@@ -1,0 +1,6 @@
+# 로컬 전용 (원본 스크린샷·작업 일지는 저장소에 올리지 않음)
+raw/
+progress.md
+context.md
+*.PNG
+*.png
