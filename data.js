@@ -9,8 +9,9 @@ window.EV_DATA = {
     model: "Volkswagen ID.4",
     modelYear: 2022,
     newCapacityKwh: 82.3,          // 인증서의 신품 배터리 용량 기준
-    inServiceDate: "2022-07-01",   // 연환산 열화율 계산용 가정값. 실제 인도일을 알면 수정.
-    inServiceAssumed: true         // 실제 인도일 입력 시 false로 변경
+    inServiceDate: "2022-09-23",   // 실제 차량 인도일(사용자 제공, 무렵). 연환산 열화율 계산 기준.
+    inServiceAssumed: false,       // true면 가정값으로 표시
+    inServiceApprox: true          // 날짜가 근사값이면 true("무렵"으로 표시)
   },
   source: "WattEver Battery Quick Certificate",
   measurements: [
@@ -32,6 +33,14 @@ window.EV_DATA = {
     { date: "2026-06-26", km: 119574, kwh: 78.4 },
     { date: "2026-06-29", km: 119972, kwh: 77.8 },
     { date: "2026-07-03", km: 120121, kwh: 78.3 },
-    { date: "2026-07-05", km: 120300, kwh: 78.2 }
+    { date: "2026-07-05", km: 120300, kwh: 78.2 },
+    { date: "2026-09-24", km: 126182, kwh: 78.5 },
+    { date: "2026-09-27", km: 126687, kwh: 78.6 },
+    { date: "2026-10-11", km: 127642, kwh: 78.3 },
+    { date: "2026-10-25", km: 128196, kwh: 78.8 },
+    { date: "2026-10-26", km: 128450, kwh: 77.1 },
+    { date: "2026-11-02", km: 129066, kwh: 77.9 },
+    { date: "2026-11-16", km: 129695, kwh: 77.2 },
+    { date: "2026-11-23", km: 129919, kwh: 76.9 }
   ]
 };

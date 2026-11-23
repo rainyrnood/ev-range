@@ -19,6 +19,7 @@
     --series-2:       #1baf7a;  /* z=0.5 */
     --series-3:       #eda100;  /* z=0.75 */
     --series-4:       #008300;  /* z=1.0 */
+    --fit:            #52514e;  /* 회귀선·신뢰구간 (중립) */
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { color-scheme: light; }
@@ -55,6 +56,7 @@
   .legend .key-line { width: 18px; height: 0; border-top: 2.5px solid; border-radius: 2px; }
   .legend .key-line.dashed { border-top-style: dashed; }
   .legend .key-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-1); }
+  .legend .key-band { width: 18px; height: 10px; border-radius: 2px; }
 
   .chartbox { position: relative; outline: none; }
   .chartbox:focus-visible { box-shadow: 0 0 0 2px var(--series-1); border-radius: 8px; }
@@ -85,17 +87,22 @@
   .tablewrap { overflow-x: auto; }
   .rowhead { color: var(--text-secondary); }
 
+  .finding { font-size: 13.5px; color: var(--text-secondary); margin-top: 14px; }
+  .finding p { margin: 6px 0; }
+  .subhead { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 16px 0 4px; }
+
   .refs { font-size: 13px; color: var(--text-secondary); }
   .refs ol { padding-left: 20px; }
   .refs li { margin: 5px 0; }
-  .refs a { color: var(--series-1); text-decoration: none; }
-  .refs a:hover { text-decoration: underline; }
+  .refs a, footer a { color: var(--series-1); text-decoration: none; }
+  .refs a:hover, footer a:hover { text-decoration: underline; }
   .method p { font-size: 13.5px; color: var(--text-secondary); margin: 8px 0; }
   .method code { background: var(--page); border: 1px solid var(--grid); border-radius: 5px; padding: 1px 6px; font-size: 12.5px; color: var(--text-primary); }
   .method ul { padding-left: 20px; font-size: 13.5px; color: var(--text-secondary); }
   .method li { margin: 5px 0; }
 
   footer { color: var(--text-muted); font-size: 12.5px; margin-top: 26px; }
+  footer p + p { margin-top: 4px; }
   footer code { background: var(--surface-1); border: 1px solid var(--grid); border-radius: 5px; padding: 1px 6px; }
 </style>
 </head>
@@ -119,12 +126,26 @@
   </section>
 
   <section class="card">
-    <h2>관측 구간 확대 — 측정 노이즈</h2>
+    <h2>관측 구간 확대 — 추세와 측정 노이즈</h2>
     <p class="desc" id="zoomDesc"></p>
-    <div class="chartbox" id="zoomBox" tabindex="0" role="img" aria-label="관측 구간 확대 차트. 측정 19회의 산점과 평균, 표준편차 밴드를 표시.">
-      <svg id="zoomSvg" viewBox="0 0 980 300" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="legend" id="legendZoom"></div>
+    <div class="chartbox" id="zoomBox" tabindex="0" role="img" aria-label="관측 구간 확대 차트">
+      <svg id="zoomSvg" viewBox="0 0 980 330" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="tooltip" id="zoomTip"></div>
     </div>
+  </section>
+
+  <section class="card" id="tempCard">
+    <h2>측정일 기온과 SOH — 기온 영향 분리</h2>
+    <p class="desc" id="tempDesc"></p>
+    <div class="legend" id="legendTemp"></div>
+    <div class="chartbox" id="tempBox" tabindex="0" role="img" aria-label="측정일 기온 대 SOH 차트">
+      <svg id="tempSvg" viewBox="0 0 980 330" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="tooltip" id="tempTip"></div>
+    </div>
+    <div class="finding" id="tempFinding"></div>
+    <p class="subhead" id="trendHead">관측 구간의 주행 1만 km당 SOH 변화</p>
+    <div class="tablewrap"><table id="trendTable"></table></div>
   </section>
 
   <section class="card">
@@ -141,14 +162,16 @@
 
   <section class="card method">
     <h2>방법과 근거</h2>
-    <p><strong>보정 방법.</strong> 배터리 용량 손실을 <code>loss(km) = a · km^z</code>로 두고, (0 km, 100%)를 고정한 뒤 관측 평균(<span id="mCal"></span>)을 지나도록 계수 a를 정했다. 지수 z는 이번 관측창(약 <span id="mSpan"></span> km)이 좁아 데이터로 식별할 수 없으므로 문헌값을 사용했다: z=0.5(확산 제한 SEI 성장 이론), z=0.75(NMC 셀 캘린더 노화 실측 모델), z=1.0(플릿 데이터의 선형 근사).</p>
+    <p><strong>보정 방법.</strong> 배터리 용량 손실을 <code>loss(km) = a · km^z</code>로 두고, (0 km, 100%)를 고정한 뒤 관측 평균(<span id="mCal"></span>)을 지나도록 계수 a를 정했다. <span id="mZ"></span> 문헌값은 z=0.5(확산 제한 SEI 성장 이론), z=0.75(NMC 셀 캘린더 노화 실측 모델), z=1.0(플릿 데이터의 선형 근사)이다.</p>
+    <p><strong>기온 분석.</strong> 측정일의 일평균 기온(지상 2 m, Open-Meteo 과거 기상 데이터)을 붙여 <code>SOH = b0 + b1·주행거리 + b2·기온</code>으로 회귀했다(최소제곱, 95% 신뢰구간은 t분포). 보정 전 추세는 주행거리만 넣은 회귀다. <span id="mTref"></span>°C 환산값은 b2로 측정일 기온과 기준 기온의 차이만큼 보정한 추정치다.</p>
     <p><strong>왜 이 곡선인가.</strong> 리튬이온 배터리는 (1) 초기 수 %의 빠른 하락, (2) 장기간의 멱함수형(지수 0.5~0.75) 완만한 감소, (3) 말기 무릎점 이후 가속의 3구간 비선형 곡선을 따른다. 이 대시보드의 곡선들은 2구간을 모델링한 것이며, 무릎점(리튬 도금·전해질 고갈 등으로 인한 급가속)은 반영하지 않는다.</p>
     <ul>
       <li>측정값은 진단 추정치라 노이즈가 있다(관측 표준편차 <span id="mSd"></span>%p, 범위 <span id="mRange"></span>). 개별 값보다 평균과 추세로 읽어야 한다.</li>
-      <li>연환산 열화율은 인도일을 <span id="mInsvc"></span>로 가정해 계산했다. 실제 인도일을 알면 data.js에서 수정.</li>
+      <li>저온에서는 배터리 가용 용량이 일시적으로 줄어 측정값이 낮게 나올 수 있다. 저온기 측정만으로 열화 속도를 판단하지 않는다.</li>
+      <li>연환산 열화율은 인도일(<span id="mInsvc"></span>)부터 측정 평균 시점(<span id="mMeanDate"></span>)까지의 경과 시간으로 계산했다.</li>
       <li>P3/AVILOO 플릿 곡선은 백서의 두 기준점(30,000 km에서 95%, 200,000 km에서 80%)을 지나는 멱함수 근사로, 참고용이다.</li>
       <li>고출력 급속충전 비중이 크게 늘면(Geotab: 세션 40% 초과 시 연 3.0% 대 완속 1.5%) 곡선 기울기가 커질 수 있다.</li>
-      <li>현 추세에서는 보증 한도(8년/160,000 km)에서 SOH 70%에 도달할 가능성이 사실상 없다.</li>
+      <li id="mWarranty"></li>
     </ul>
     <div class="refs">
       <p style="margin-top:12px"><strong>문헌 근거</strong></p>
@@ -160,25 +183,38 @@
         <li>P3 Group &amp; AVILOO, Battery Aging in Practice (2024) — 실차 7,000대: 첫 30,000 km에 약 95%로 하락 후 둔화, 200,000 km에도 대부분 80% 이상. <a href="https://www.p3-group.com/wp-content/uploads/2024/11/241125_Whitepaper_SOH_EN.pdf" rel="noopener">백서</a></li>
         <li>Geotab, EV Battery Health (2025, 22,700대) — 평균 연 2.3%(2024 발표 1.8%), 첫 1~2년 급락 후 안정, 고출력 급속충전 다용 시 연 3.0%. <a href="https://www.geotab.com/blog/ev-battery-health/" rel="noopener">분석</a></li>
       </ol>
+      <p style="margin-top:12px"><strong>데이터 출처</strong></p>
+      <p>측정값: WattEver Battery Quick Certificate(발급일자, 총 주행 거리, 현재 배터리 용량). 기상: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> Historical Weather API(CC BY 4.0).</p>
     </div>
   </section>
 
   <footer>
-    <p>데이터 갱신: 새 인증서가 나오면 <code>data.js</code>의 measurements 배열 끝에 <code>{ date, km, kwh }</code> 한 줄을 추가하면 모든 차트·예측이 자동 갱신됩니다.</p>
-    <p id="footMeta" style="margin-top:4px"></p>
+    <p>데이터 갱신: 새 인증서가 나오면 <code>data.js</code>의 measurements 배열 끝에 <code>{ date, km, kwh }</code> 한 줄을, <code>weather.js</code>에 그날 기온을 추가하면 모든 차트·예측이 자동 갱신됩니다.</p>
+    <p>기상 데이터: <a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0)</p>
+    <p id="footMeta"></p>
   </footer>
 </div>
 
 <script src="data.js"></script>
+<script src="weather.js"></script>
 <script>
 (function () {
   "use strict";
   var D = window.EV_DATA;
+  var WX = window.EV_WEATHER || null;
   var CAP = D.vehicle.newCapacityKwh;
+  var KU = 10000;   // 추세 단위: 주행 1만 km
+  var T_REF = 20;   // 기온 환산 기준 (°C)
+  var DAY = 24 * 3600 * 1000;
+
+  function tempOf(date) {
+    var w = WX && WX.daily ? WX.daily[date] : null;
+    return (w && typeof w.mean === "number" && isFinite(w.mean)) ? w.mean : null;
+  }
 
   // ---------- 데이터 준비 ----------
   var ms = D.measurements.slice().sort(function (a, b) { return a.km - b.km; })
-    .map(function (m) { return { date: m.date, km: m.km, kwh: m.kwh, soh: m.kwh / CAP * 100 }; });
+    .map(function (m) { return { date: m.date, km: m.km, kwh: m.kwh, soh: m.kwh / CAP * 100, temp: tempOf(m.date) }; });
   var n = ms.length;
   var last = ms[n - 1];
   var first = ms[0];
@@ -190,12 +226,105 @@
   var meanLoss = 100 - meanSoh;
   var minSoh = Math.min.apply(null, ms.map(function (m) { return m.soh; }));
   var maxSoh = Math.max.apply(null, ms.map(function (m) { return m.soh; }));
+  var span = last.km - first.km;
 
-  // 연환산 열화율 (인도일 가정 기준, 관측 평균 시점까지)
+  // 연환산 열화율 (인도일 기준, 관측 평균 시점까지)
   var inSvc = new Date(D.vehicle.inServiceDate + "T00:00:00");
   var meanTime = sum(ms, function (m) { return new Date(m.date + "T00:00:00").getTime(); }) / n;
-  var years = (meanTime - inSvc.getTime()) / (365.25 * 24 * 3600 * 1000);
+  var years = (meanTime - inSvc.getTime()) / (365.25 * DAY);
   var annualRate = meanLoss / years;
+  var inSvcLabel = D.vehicle.inServiceDate + (D.vehicle.inServiceAssumed ? " (가정)" : (D.vehicle.inServiceApprox ? " 무렵" : ""));
+  function isoDate(ms_) { var d = new Date(ms_); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+
+  // ---------- 통계 유틸: t분포, 최소제곱 ----------
+  function lgamma(x) {
+    var c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+      -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+    x -= 1;
+    var a = c[0], t = x + 7.5;
+    for (var i = 1; i < 9; i++) a += c[i] / (x + i);
+    return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+  }
+  function betacf(a, b, x) {
+    var TINY = 1e-300, qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
+    if (Math.abs(d) < TINY) d = TINY;
+    d = 1 / d;
+    var h = d;
+    for (var m = 1; m <= 300; m++) {
+      var m2 = 2 * m, aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY;
+      c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY;
+      d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < TINY) d = TINY;
+      c = 1 + aa / c; if (Math.abs(c) < TINY) c = TINY;
+      d = 1 / d;
+      var del = d * c; h *= del;
+      if (Math.abs(del - 1) < 3e-14) break;
+    }
+    return h;
+  }
+  function ibeta(a, b, x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    var bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+  }
+  function tcdf(t, df) { var p = 0.5 * ibeta(df / 2, 0.5, df / (df + t * t)); return t > 0 ? 1 - p : p; }
+  function tinv(p, df) {
+    var lo = -60, hi = 60;
+    for (var i = 0; i < 120; i++) { var mid = (lo + hi) / 2; if (tcdf(mid, df) < p) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  }
+  function invert(A) {
+    var k = A.length;
+    var M = A.map(function (row, i) { return row.concat(row.map(function (_, j) { return i === j ? 1 : 0; })); });
+    for (var c = 0; c < k; c++) {
+      var p = c, r;
+      for (r = c + 1; r < k; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) throw new Error("singular");
+      var tmp = M[c]; M[c] = M[p]; M[p] = tmp;
+      var pv = M[c][c], rowC;
+      M[c] = M[c].map(function (v) { return v / pv; });
+      rowC = M[c];
+      for (r = 0; r < k; r++) {
+        if (r === c) continue;
+        var f = M[r][c];
+        M[r] = M[r].map(function (v, j) { return v - f * rowC[j]; });
+      }
+    }
+    return M.map(function (row) { return row.slice(k); });
+  }
+  // X(행=관측, 열=설명변수)와 y로 계수·표준오차·95% 신뢰구간, 예측값과 신뢰구간 반폭을 낸다
+  function ols(X, y) {
+    var nn = y.length, k = X[0].length, a, b, i;
+    if (nn - k < 2) return null;
+    var XtX = [], Xty = [];
+    for (a = 0; a < k; a++) { XtX.push(new Array(k).fill(0)); Xty.push(0); }
+    for (i = 0; i < nn; i++) for (a = 0; a < k; a++) {
+      Xty[a] += X[i][a] * y[i];
+      for (b = 0; b < k; b++) XtX[a][b] += X[i][a] * X[i][b];
+    }
+    var Inv;
+    try { Inv = invert(XtX); } catch (e) { return null; }
+    var beta = Inv.map(function (row) { return row.reduce(function (s, v, j) { return s + v * Xty[j]; }, 0); });
+    function predict(x0) { var f = 0; for (var q = 0; q < k; q++) f += beta[q] * x0[q]; return f; }
+    var sse = 0;
+    for (i = 0; i < nn; i++) sse += Math.pow(y[i] - predict(X[i]), 2);
+    var df = nn - k, s2 = sse / df, tc = tinv(0.975, df);
+    var coef = beta.map(function (bv, q) {
+      var se = Math.sqrt(s2 * Inv[q][q]);
+      return { b: bv, se: se, lo: bv - tc * se, hi: bv + tc * se, p: 2 * (1 - tcdf(Math.abs(bv / se), df)) };
+    });
+    function ciHalf(x0) {
+      var v = 0;
+      for (var q = 0; q < k; q++) for (var r = 0; r < k; r++) v += x0[q] * Inv[q][r] * x0[r];
+      return tc * Math.sqrt(s2 * v);
+    }
+    return { coef: coef, s: Math.sqrt(s2), df: df, n: nn, predict: predict, ciHalf: ciHalf };
+  }
+  function excludesZero(c) { return c.lo > 0 || c.hi < 0; }
 
   // ---------- 모델 (문헌 z 고정, 관측 평균 통과 보정) ----------
   var css = getComputedStyle(document.documentElement);
@@ -204,6 +333,7 @@
     s2: css.getPropertyValue("--series-2").trim(),
     s3: css.getPropertyValue("--series-3").trim(),
     s4: css.getPropertyValue("--series-4").trim(),
+    fit: css.getPropertyValue("--fit").trim(),
     muted: css.getPropertyValue("--text-muted").trim(),
     baseline: css.getPropertyValue("--baseline").trim(),
     grid: css.getPropertyValue("--grid").trim(),
@@ -218,6 +348,9 @@
     var a = meanLoss / Math.pow(meanKm, m.z);
     return Object.assign({}, m, { f: function (x) { return x <= 0 ? 100 : 100 - a * Math.pow(x, m.z); } });
   });
+  // 문헌 곡선의 관측 평균 지점 기울기(주행 1만 km당 감소량, %p)
+  var litSlopes = models.map(function (m) { return m.z * meanLoss / meanKm * KU; });
+  var litMin = Math.min.apply(null, litSlopes), litMax = Math.max.apply(null, litSlopes);
 
   // P3/AVILOO 플릿 근사: (30,000, 95%) 및 (200,000, 80%) 통과 멱함수
   var p3p = Math.log(20 / 5) / Math.log(200000 / 30000);
@@ -225,9 +358,73 @@
   var p3 = { name: "P3/AVILOO 플릿 근사(참고)", short: "P3 플릿", color: C.muted,
     f: function (x) { return x <= 0 ? 100 : 100 - p3A * Math.pow(x, p3p); } };
 
+  // ---------- 관측 구간 분석: 추세, 기온, 곡선 지수 ----------
+  var fitA = ols(ms.map(function (m) { return [1, (m.km - meanKm) / KU]; }), ms.map(function (m) { return m.soh; }));
+
+  var mt = ms.filter(function (m) { return m.temp !== null; });
+  var nT = mt.length, meanT = null, meanKmT = null, fitT = null, fitB = null, rKT = null;
+  if (nT >= 6) {
+    meanT = sum(mt, function (m) { return m.temp; }) / nT;
+    meanKmT = sum(mt, function (m) { return m.km; }) / nT;
+    var yT = mt.map(function (m) { return m.soh; });
+    fitT = ols(mt.map(function (m) { return [1, m.temp - meanT]; }), yT);
+    fitB = ols(mt.map(function (m) { return [1, (m.km - meanKmT) / KU, m.temp - meanT]; }), yT);
+    var sKK = sum(mt, function (m) { return Math.pow(m.km - meanKmT, 2); });
+    var sTT = sum(mt, function (m) { return Math.pow(m.temp - meanT, 2); });
+    var sKT = sum(mt, function (m) { return (m.km - meanKmT) * (m.temp - meanT); });
+    rKT = (sKK > 0 && sTT > 0) ? sKT / Math.sqrt(sKK * sTT) : null;
+    if (!fitT || !fitB) { fitT = null; fitB = null; }
+  }
+  var bTemp = fitB ? fitB.coef[2].b : null;
+  function sohAtRef(m) { return (bTemp === null || m.temp === null) ? null : m.soh - bTemp * (m.temp - T_REF); }
+
+  // 곡선 지수 z를 데이터만으로 정할 수 있는지 (0 km=100% 고정, 프로파일 95% 범위)
+  var zFit = (function () {
+    if (n < 5) return null;
+    var prof = [], best = null;
+    for (var i = 1; i <= 300; i++) {
+      var z = i / 100, sxx = 0, sxl = 0, sse = 0;
+      ms.forEach(function (m) { var x = Math.pow(m.km, z); sxx += x * x; sxl += x * (100 - m.soh); });
+      var a = sxl / sxx;
+      ms.forEach(function (m) { sse += Math.pow((100 - m.soh) - a * Math.pow(m.km, z), 2); });
+      prof.push([z, sse]);
+      if (!best || sse < best[1]) best = [z, sse];
+    }
+    var crit = best[1] * (1 + Math.pow(tinv(0.975, n - 2), 2) / (n - 2));
+    var inside = prof.filter(function (p) { return p[1] <= crit; });
+    var lo = inside[0][0], hi = inside[inside.length - 1][0];
+    return { best: best[0], lo: lo, hi: hi, identified: lo > 0.01 && hi < 3 && (hi - lo) <= 0.5 };
+  })();
+
+  // 측정 시기 묶음: 30일 넘게 비면 새 시기
+  var periods = [];
+  ms.slice().sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); }).forEach(function (m) {
+    var t = Date.parse(m.date + "T00:00:00");
+    var p = periods[periods.length - 1];
+    if (!p || t - p.lastT > 30 * DAY) { p = { items: [], lastT: t }; periods.push(p); }
+    p.items.push(m); p.lastT = t;
+  });
+  periods.forEach(function (p) {
+    var f = p.items[0].date, l = p.items[p.items.length - 1].date;
+    var sameYear = f.slice(0, 4) === l.slice(0, 4);
+    p.label = f.slice(0, 4) + "." + f.slice(5, 7) +
+      (f.slice(0, 7) === l.slice(0, 7) ? "" : "~" + (sameYear ? "" : l.slice(0, 4) + ".") + l.slice(5, 7));
+    p.n = p.items.length;
+    p.meanSoh = sum(p.items, function (m) { return m.soh; }) / p.n;
+    p.kmMin = Math.min.apply(null, p.items.map(function (m) { return m.km; }));
+    p.kmMax = Math.max.apply(null, p.items.map(function (m) { return m.km; }));
+  });
+
   // ---------- 포맷터 ----------
   function fmtKm(v) { return v.toLocaleString("ko-KR"); }
   function fmtPct(v, d) { return v.toFixed(d === undefined ? 1 : d); }
+  function fmtSigned(v, d) {
+    var s = Math.abs(v).toFixed(d === undefined ? 2 : d);
+    if (parseFloat(s) === 0) return s;
+    return (v < 0 ? "−" : "+") + s;
+  }
+  function fmtCi(c, d) { return fmtSigned(c.lo, d) + " ~ " + fmtSigned(c.hi, d); }
+  function fmtNum(v, d) { var s = v.toFixed(d); return s.charAt(0) === "-" ? "−" + s.slice(1) : s; }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -239,6 +436,40 @@
     for (var k in attrs) e.setAttribute(k, attrs[k]);
     return e;
   }
+  function niceStep(lo, hi, maxTicks, steps) {
+    for (var i = 0; i < steps.length; i++) if ((hi - lo) / steps[i] <= maxTicks) return steps[i];
+    return steps[steps.length - 1];
+  }
+  function ticksBetween(lo, hi, step) {
+    var out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+    return out;
+  }
+  function legendItem(kind, color, text, dashed) {
+    var it = el("span", "item");
+    if (kind === "dot") {
+      var dot = el("span", "key-dot"); dot.style.background = color; it.appendChild(dot);
+    } else if (kind === "band") {
+      var band = el("span", "key-band"); band.style.background = color; band.style.opacity = "0.14"; it.appendChild(band);
+    } else {
+      var ln = el("span", "key-line" + (dashed ? " dashed" : "")); ln.style.borderTopColor = color; it.appendChild(ln);
+    }
+    it.appendChild(document.createTextNode(text));
+    return it;
+  }
+  function tipRow(tip, color, val, name) {
+    var row = el("div", "t-row");
+    if (color) { var key = el("span", "t-key"); key.style.borderTopColor = color; row.appendChild(key); }
+    if (val) row.appendChild(el("span", "t-val", val));
+    if (name) row.appendChild(el("span", "t-name", name));
+    tip.appendChild(row);
+  }
+  function placeTip(box, tip, px, py) {
+    tip.style.display = "block";
+    var boxW = box.clientWidth, tw = tip.offsetWidth;
+    tip.style.left = (px + 16 + tw > boxW ? Math.max(0, px - tw - 14) : px + 16) + "px";
+    tip.style.top = Math.max(4, py - 54) + "px";
+  }
 
   // ---------- 헤더/타일 ----------
   document.getElementById("headSub").textContent =
@@ -246,13 +477,19 @@
     first.date + " ~ " + last.date + ") · 출처: " + D.source;
 
   var proj200 = models.map(function (m) { return m.f(200000); });
+  var latestNote = last.date + " · " + fmtKm(last.km) + " km · " + last.kwh + " kWh";
+  if (last.temp !== null) {
+    latestNote += " · 측정일 기온 " + fmtNum(last.temp, 1) + "°C";
+    var adjLast = sohAtRef(last);
+    if (adjLast !== null) latestNote += ", " + T_REF + "°C 환산 약 " + fmtPct(adjLast) + "%";
+  }
+  var geotabCmp = annualRate < 1.8 ? "보다 낮음" : (annualRate <= 2.3 ? "과 비슷" : "보다 높음");
   var tiles = [
-    { label: "최신 SOH", value: fmtPct(last.soh), unit: "%",
-      note: last.date + " · " + fmtKm(last.km) + " km · " + last.kwh + " kWh (신품 대비 −" + fmtPct(100 - last.soh) + "%p)" },
     { label: "평균 SOH (" + n + "회)", value: fmtPct(meanSoh), unit: "%",
       note: "표준편차 ±" + fmtPct(sdSoh) + "%p — 측정 노이즈 범위" },
+    { label: "최신 측정 SOH", value: fmtPct(last.soh), unit: "%", note: latestNote },
     { label: "연환산 열화율", value: fmtPct(annualRate), unit: "%/년",
-      note: "Geotab 플릿 평균 1.8~2.3%/년보다 낮음 (인도일 " + D.vehicle.inServiceDate.slice(0, 7) + " 가정)" },
+      note: "인도일 " + inSvcLabel + " 기준 · Geotab 플릿 평균 1.8~2.3%/년" + geotabCmp },
     { label: "200,000 km 예상 SOH", value: fmtPct(Math.min.apply(null, proj200)) + "~" + fmtPct(Math.max.apply(null, proj200)), unit: "%",
       note: "z=1.0~0.5 곡선 범위 · 무릎점 미반영" }
   ];
@@ -347,16 +584,6 @@
 
   // 범례
   var legend = document.getElementById("legendMain");
-  function legendItem(kind, color, text, dashed) {
-    var it = el("span", "item");
-    if (kind === "dot") {
-      var dot = el("span", "key-dot"); dot.style.background = color; it.appendChild(dot);
-    } else {
-      var ln = el("span", "key-line" + (dashed ? " dashed" : "")); ln.style.borderTopColor = color; it.appendChild(ln);
-    }
-    it.appendChild(document.createTextNode(text));
-    return it;
-  }
   legend.appendChild(legendItem("dot", C.s1, "실측 SOH (측정 " + n + "회)"));
   models.forEach(function (m) { legend.appendChild(legendItem("line", m.color, m.name)); });
   legend.appendChild(legendItem("line", p3.color, p3.name, true));
@@ -369,7 +596,7 @@
   var NX = Math.round((X1 - X0) / STEP);
   var curIdx = -1;
 
-  function showMainTip(idx, clientX) {
+  function showMainTip(idx) {
     curIdx = Math.max(0, Math.min(NX, idx));
     var xv = curIdx * STEP;
     cross.setAttribute("x1", sx(xv)); cross.setAttribute("x2", sx(xv));
@@ -407,7 +634,7 @@
     var xSvg = (ev.clientX - r.left) * (W / r.width);
     var idx = Math.round(((xSvg - ML) / PW * (X1 - X0)) / STEP);
     if (xSvg < ML - 8 || xSvg > ML + PW + 8) { hideMainTip(); return; }
-    showMainTip(idx, ev.clientX);
+    showMainTip(idx);
   });
   mainBox.addEventListener("pointerleave", hideMainTip);
   mainBox.addEventListener("focus", function () { showMainTip(Math.round(last.km / STEP)); });
@@ -417,94 +644,232 @@
     if (ev.key === "ArrowLeft") { showMainTip((curIdx < 0 ? Math.round(last.km / STEP) : curIdx) - 5); ev.preventDefault(); }
   });
 
-  // ---------- 확대 차트 ----------
-  document.getElementById("zoomDesc").textContent =
-    "관측창 " + fmtKm(first.km) + "~" + fmtKm(last.km) + " km (" + fmtKm(last.km - first.km) + " km)에서 용량 추정치는 " +
-    fmtPct(minSoh) + "~" + fmtPct(maxSoh) + "% 사이에서 진동한다. 이 폭(±" + fmtPct(sdSoh) + "%p)은 같은 구간의 기대 열화량보다 훨씬 커서, 개별 측정값 차이는 추세가 아니라 진단 노이즈다. 음영은 평균 ±1 표준편차.";
-
-  var ZW = 980, ZH = 300, ZML = 52, ZMR = 24, ZMT = 14, ZMB = 46;
-  var ZPW = ZW - ZML - ZMR, ZPH = ZH - ZMT - ZMB;
-  var pad = (last.km - first.km) * 0.04;
-  var ZX0 = first.km - pad, ZX1 = last.km + pad;
-  var ZY0 = Math.floor(minSoh - 0.7), ZY1 = Math.ceil(maxSoh + 0.7);
-  function zx(v) { return ZML + (v - ZX0) / (ZX1 - ZX0) * ZPW; }
-  function zy(v) { return ZMT + (ZY1 - v) / (ZY1 - ZY0) * ZPH; }
-  var zsvg = document.getElementById("zoomSvg");
-
-  var zyt = [];
-  for (var yv = ZY0; yv <= ZY1; yv++) zyt.push(yv);
-  zyt.forEach(function (t) {
-    zsvg.appendChild(svgEl("line", { x1: ZML, x2: ZML + ZPW, y1: zy(t), y2: zy(t), stroke: C.grid, "stroke-width": 1 }));
-    var tx = svgEl("text", { x: ZML - 8, y: zy(t) + 4, "text-anchor": "end", "class": "tick" });
-    tx.textContent = t + "%";
-    zsvg.appendChild(tx);
-  });
-  var zTicks = [117000, 118000, 119000, 120000].filter(function (t) { return t > ZX0 && t < ZX1; });
-  zTicks.forEach(function (t) {
-    var tx = svgEl("text", { x: zx(t), y: ZMT + ZPH + 20, "text-anchor": "middle", "class": "tick" });
-    tx.textContent = fmtKm(t);
-    zsvg.appendChild(tx);
-  });
-  zsvg.appendChild(svgEl("line", { x1: ZML, x2: ZML + ZPW, y1: ZMT + ZPH, y2: ZMT + ZPH, stroke: C.baseline, "stroke-width": 1 }));
-  var zxt = svgEl("text", { x: ZML + ZPW / 2, y: ZH - 8, "text-anchor": "middle", "class": "axis-title" });
-  zxt.textContent = "주행거리 (km)";
-  zsvg.appendChild(zxt);
-
-  // ±1σ 밴드(워시) + 평균선
-  zsvg.appendChild(svgEl("rect", { x: ZML, y: zy(meanSoh + sdSoh), width: ZPW, height: zy(meanSoh - sdSoh) - zy(meanSoh + sdSoh), fill: C.s1, opacity: 0.10 }));
-  zsvg.appendChild(svgEl("line", { x1: ZML, x2: ZML + ZPW, y1: zy(meanSoh), y2: zy(meanSoh), stroke: C.s1, "stroke-width": 2 }));
-  var zml = svgEl("text", { x: ZML + ZPW - 4, y: zy(meanSoh) - 7, "text-anchor": "end", "class": "anno" });
-  zml.textContent = "평균 " + fmtPct(meanSoh) + "%";
-  zsvg.appendChild(zml);
-
-  ms.forEach(function (m) {
-    zsvg.appendChild(svgEl("circle", { cx: zx(m.km), cy: zy(m.soh), r: 4.5, fill: C.s1, stroke: C.surface, "stroke-width": 2 }));
-  });
-
-  // 근접점 툴팁 (포인터가 가장 가까운 점을 잡음)
-  var zoomBox = document.getElementById("zoomBox");
-  var zoomTip = document.getElementById("zoomTip");
-  var zHalo = svgEl("circle", { r: 7.5, fill: "none", stroke: C.s1, "stroke-width": 2, visibility: "hidden" });
-  zsvg.appendChild(zHalo);
-  var zIdx = -1;
-  function showZoomTip(i) {
-    zIdx = Math.max(0, Math.min(n - 1, i));
-    var m = ms[zIdx];
-    zHalo.setAttribute("cx", zx(m.km)); zHalo.setAttribute("cy", zy(m.soh));
-    zHalo.setAttribute("visibility", "visible");
-    while (zoomTip.firstChild) zoomTip.removeChild(zoomTip.firstChild);
-    zoomTip.appendChild(el("div", "t-head", m.date + " · " + fmtKm(m.km) + " km"));
-    var row = el("div", "t-row");
-    var key = el("span", "t-key"); key.style.borderTopColor = C.s1;
-    row.appendChild(key);
-    row.appendChild(el("span", "t-val", fmtPct(m.soh) + "%"));
-    row.appendChild(el("span", "t-name", m.kwh + " kWh"));
-    zoomTip.appendChild(row);
-    var d = el("div", "t-row");
-    d.appendChild(el("span", "t-name", "평균 대비 " + (m.soh >= meanSoh ? "+" : "−") + fmtPct(Math.abs(m.soh - meanSoh)) + "%p"));
-    zoomTip.appendChild(d);
-    zoomTip.style.display = "block";
-    var boxW = zoomBox.clientWidth, scale = boxW / ZW;
-    var px = zx(m.km) * scale, py = zy(m.soh) * (zoomBox.clientHeight / ZH);
-    var tw = zoomTip.offsetWidth;
-    zoomTip.style.left = (px + 16 + tw > boxW ? px - tw - 14 : px + 16) + "px";
-    zoomTip.style.top = Math.max(4, py - 54) + "px";
+  // ---------- 공통: 산점 차트 축 그리기 ----------
+  function drawAxes(svgNode, g, xTicks, xFmt, xTitle) {
+    for (var yv = g.Y0; yv <= g.Y1; yv++) {
+      svgNode.appendChild(svgEl("line", { x1: g.ML, x2: g.ML + g.PW, y1: g.y(yv), y2: g.y(yv), stroke: C.grid, "stroke-width": 1 }));
+      var ty = svgEl("text", { x: g.ML - 8, y: g.y(yv) + 4, "text-anchor": "end", "class": "tick" });
+      ty.textContent = yv + "%";
+      svgNode.appendChild(ty);
+    }
+    xTicks.forEach(function (t) {
+      var tx = svgEl("text", { x: g.x(t), y: g.MT + g.PH + 20, "text-anchor": "middle", "class": "tick" });
+      tx.textContent = xFmt(t);
+      svgNode.appendChild(tx);
+      svgNode.appendChild(svgEl("line", { x1: g.x(t), x2: g.x(t), y1: g.MT + g.PH, y2: g.MT + g.PH + 5, stroke: C.baseline, "stroke-width": 1 }));
+    });
+    svgNode.appendChild(svgEl("line", { x1: g.ML, x2: g.ML + g.PW, y1: g.MT + g.PH, y2: g.MT + g.PH, stroke: C.baseline, "stroke-width": 1 }));
+    var at = svgEl("text", { x: g.ML + g.PW / 2, y: g.H - 8, "text-anchor": "middle", "class": "axis-title" });
+    at.textContent = xTitle;
+    svgNode.appendChild(at);
   }
-  function hideZoomTip() { zHalo.setAttribute("visibility", "hidden"); zoomTip.style.display = "none"; zIdx = -1; }
-  zoomBox.addEventListener("pointermove", function (ev) {
-    var r = zoomBox.getBoundingClientRect();
-    var xSvg = (ev.clientX - r.left) * (ZW / r.width);
-    var bi = 0, bd = Infinity;
-    ms.forEach(function (m, i) { var d = Math.abs(zx(m.km) - xSvg); if (d < bd) { bd = d; bi = i; } });
-    showZoomTip(bi);
+  // 회귀선 + 95% 신뢰구간 띠 (관측 범위 안에서만)
+  function drawFit(svgNode, g, from, to, center, half) {
+    var top = "", bot = [], NS = 48;
+    for (var s = 0; s <= NS; s++) {
+      var xv = from + (to - from) * s / NS, c = center(xv), h = half(xv);
+      top += (s ? "L" : "M") + g.x(xv).toFixed(1) + "," + g.y(c + h).toFixed(1);
+      bot.unshift(g.x(xv).toFixed(1) + "," + g.y(c - h).toFixed(1));
+    }
+    svgNode.appendChild(svgEl("path", { d: top + "L" + bot.join("L") + "Z", fill: C.fit, opacity: 0.14 }));
+    svgNode.appendChild(svgEl("line", { x1: g.x(from), x2: g.x(to), y1: g.y(center(from)), y2: g.y(center(to)),
+      stroke: C.fit, "stroke-width": 2, "stroke-linecap": "round" }));
+  }
+  function yRange(vals) {
+    return { Y0: Math.floor(Math.min.apply(null, vals) - 0.4), Y1: Math.ceil(Math.max.apply(null, vals) + 0.4) };
+  }
+  // 근접점 툴팁 (포인터와 가장 가까운 점, 키보드 좌우 이동)
+  function bindNearest(box, svgNode, g, pts, order, fill) {
+    var halo = svgEl("circle", { r: 7.5, fill: "none", stroke: C.s1, "stroke-width": 2, visibility: "hidden" });
+    svgNode.appendChild(halo);
+    var cur = -1;
+    function show(i) {
+      cur = Math.max(0, Math.min(order.length - 1, i));
+      var p = pts[order[cur]];
+      halo.setAttribute("cx", p.px); halo.setAttribute("cy", p.py); halo.setAttribute("visibility", "visible");
+      fill(p.m);
+      var scaleX = box.clientWidth / g.W, scaleY = box.clientHeight / g.H;
+      placeTip(box, g.tip, p.px * scaleX, p.py * scaleY);
+    }
+    function hide() { halo.setAttribute("visibility", "hidden"); g.tip.style.display = "none"; cur = -1; }
+    box.addEventListener("pointermove", function (ev) {
+      var r = box.getBoundingClientRect();
+      var xs = (ev.clientX - r.left) * (g.W / r.width), ys = (ev.clientY - r.top) * (g.H / r.height);
+      var bi = 0, bd = Infinity;
+      order.forEach(function (idx, k) {
+        var p = pts[idx], d = Math.pow(p.px - xs, 2) + Math.pow((p.py - ys) * 0.35, 2);
+        if (d < bd) { bd = d; bi = k; }
+      });
+      show(bi);
+    });
+    box.addEventListener("pointerleave", hide);
+    box.addEventListener("focus", function () { show(order.length - 1); });
+    box.addEventListener("blur", hide);
+    box.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowRight") { show((cur < 0 ? order.length - 1 : cur) + 1); ev.preventDefault(); }
+      if (ev.key === "ArrowLeft") { show((cur < 0 ? order.length - 1 : cur) - 1); ev.preventDefault(); }
+    });
+  }
+
+  // ---------- 확대 차트: 관측 구간 추세 ----------
+  function trendAt(km) { return fitA.predict([1, (km - meanKm) / KU]); }
+  function trendCi(km) { return fitA.ciHalf([1, (km - meanKm) / KU]); }
+  var expLo = litMin * span / KU, expHi = litMax * span / KU;
+  document.getElementById("zoomDesc").textContent =
+    "관측창 " + fmtKm(first.km) + "~" + fmtKm(last.km) + " km(" + fmtKm(span) + " km)에서 SOH 추정치는 " +
+    fmtPct(minSoh) + "~" + fmtPct(maxSoh) + "% 사이에 흩어져 있다(표준편차 ±" + fmtPct(sdSoh) + "%p). 같은 구간에서 문헌 곡선이 예상하는 실제 열화는 " +
+    fmtPct(expLo) + "~" + fmtPct(expHi) + "%p뿐이라, 개별 값의 차이는 대부분 측정 노이즈다. 회색 선과 띠는 주행거리에 대한 회귀 추세(기온 보정 전)와 95% 신뢰구간.";
+
+  var zsvg = document.getElementById("zoomSvg");
+  var zPad = Math.max(300, span * 0.04);
+  var zVals = ms.map(function (m) { return m.soh; });
+  if (fitA) [first.km, last.km].forEach(function (k) { zVals.push(trendAt(k) + trendCi(k), trendAt(k) - trendCi(k)); });
+  var zr = yRange(zVals);
+  var gz = { W: 980, H: 330, ML: 52, MR: 24, MT: 44, MB: 46, X0: first.km - zPad, X1: last.km + zPad, Y0: zr.Y0, Y1: zr.Y1,
+    tip: document.getElementById("zoomTip") };
+  gz.PW = gz.W - gz.ML - gz.MR; gz.PH = gz.H - gz.MT - gz.MB;
+  gz.x = function (v) { return gz.ML + (v - gz.X0) / (gz.X1 - gz.X0) * gz.PW; };
+  gz.y = function (v) { return gz.MT + (gz.Y1 - v) / (gz.Y1 - gz.Y0) * gz.PH; };
+  var zStep = niceStep(gz.X0, gz.X1, 8, [500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000]);
+  drawAxes(zsvg, gz, ticksBetween(gz.X0, gz.X1, zStep), fmtKm, "주행거리 (km)");
+  if (fitA) drawFit(zsvg, gz, first.km, last.km, trendAt, trendCi);
+
+  // 측정 시기 표시: 구간 브래킷 + 라벨
+  var prevRight = -Infinity;
+  periods.forEach(function (p) {
+    var x1 = gz.x(p.kmMin), x2 = gz.x(p.kmMax), yb = gz.MT - 14;
+    zsvg.appendChild(svgEl("line", { x1: x1, x2: x2, y1: yb, y2: yb, stroke: C.baseline, "stroke-width": 1 }));
+    [x1, x2].forEach(function (xx) { zsvg.appendChild(svgEl("line", { x1: xx, x2: xx, y1: yb - 4, y2: yb + 4, stroke: C.baseline, "stroke-width": 1 })); });
+    var cx = (x1 + x2) / 2;
+    var tx = svgEl("text", { x: cx, y: yb - 8, "text-anchor": "middle", "class": "anno" });
+    tx.textContent = p.label + " · " + p.n + "회 · 평균 " + fmtPct(p.meanSoh) + "%";
+    zsvg.appendChild(tx);
+    var w = tx.getComputedTextLength ? tx.getComputedTextLength() : 0;
+    if (cx - w / 2 < prevRight + 10) { tx.textContent = p.label; w = tx.getComputedTextLength ? tx.getComputedTextLength() : 0; }
+    var lx = Math.min(Math.max(cx, 4 + w / 2), gz.W - 4 - w / 2);
+    if (lx - w / 2 < prevRight + 10) { zsvg.removeChild(tx); return; }
+    tx.setAttribute("x", lx);
+    prevRight = lx + w / 2;
   });
-  zoomBox.addEventListener("pointerleave", hideZoomTip);
-  zoomBox.addEventListener("focus", function () { showZoomTip(n - 1); });
-  zoomBox.addEventListener("blur", hideZoomTip);
-  zoomBox.addEventListener("keydown", function (ev) {
-    if (ev.key === "ArrowRight") { showZoomTip((zIdx < 0 ? n - 1 : zIdx) + 1); ev.preventDefault(); }
-    if (ev.key === "ArrowLeft") { showZoomTip((zIdx < 0 ? n - 1 : zIdx) - 1); ev.preventDefault(); }
+
+  var zPts = ms.map(function (m) { return { m: m, px: gz.x(m.km), py: gz.y(m.soh) }; });
+  zPts.forEach(function (p) {
+    zsvg.appendChild(svgEl("circle", { cx: p.px, cy: p.py, r: 4.5, fill: C.s1, stroke: C.surface, "stroke-width": 2 }));
   });
+  var legendZoom = document.getElementById("legendZoom");
+  legendZoom.appendChild(legendItem("dot", C.s1, "실측 SOH (" + n + "회)"));
+  if (fitA) {
+    legendZoom.appendChild(legendItem("line", C.fit, "추세(기온 보정 전) " + fmtSigned(fitA.coef[1].b) + "%p/만 km"));
+    legendZoom.appendChild(legendItem("band", C.fit, "추세의 95% 신뢰구간"));
+  }
+  document.getElementById("zoomBox").setAttribute("aria-label",
+    "관측 구간 확대 차트. 측정 " + n + "회의 SOH 산점과 주행거리 회귀 추세선, 95% 신뢰구간. 세부 수치는 측정 이력 표 참조.");
+  bindNearest(document.getElementById("zoomBox"), zsvg, gz, zPts,
+    zPts.map(function (_, i) { return i; }),
+    function (m) {
+      var tip = gz.tip;
+      while (tip.firstChild) tip.removeChild(tip.firstChild);
+      tip.appendChild(el("div", "t-head", m.date + " · " + fmtKm(m.km) + " km"));
+      tipRow(tip, C.s1, fmtPct(m.soh, 2) + "%", m.kwh + " kWh");
+      if (m.temp !== null) tipRow(tip, null, null, "측정일 기온 " + fmtNum(m.temp, 1) + "°C");
+      if (fitA) tipRow(tip, null, null, "추세선 대비 " + fmtSigned(m.soh - trendAt(m.km)) + "%p");
+    });
+
+  // ---------- 기온 차트: 측정일 기온 대 SOH ----------
+  var tempCard = document.getElementById("tempCard");
+  if (!fitB) {
+    document.getElementById("tempDesc").textContent = "측정일 기온 데이터가 부족해(6회 미만) 기온 분석을 생략했다. weather.js를 확인.";
+    ["legendTemp", "tempBox", "trendHead"].forEach(function (id) { document.getElementById(id).style.display = "none"; });
+  } else {
+    var cKm = fitB.coef[1], cTb = fitB.coef[2], cTs = fitT.coef[1], cKmA = fitA.coef[1];
+    var minT = Math.min.apply(null, mt.map(function (m) { return m.temp; }));
+    var maxT = Math.max.apply(null, mt.map(function (m) { return m.temp; }));
+    function tAt(T) { return fitB.predict([1, 0, T - meanT]); }
+    function tCi(T) { return fitB.ciHalf([1, 0, T - meanT]); }
+    document.getElementById("tempDesc").textContent =
+      "가로축은 측정일 일평균 기온. 회색 선과 띠는 주행거리를 평균 지점(" + fmtKm(Math.round(meanKmT)) +
+      " km)에 고정했을 때의 기온 회귀선과 95% 신뢰구간. 기온 데이터가 있는 " + nT + "회 기준.";
+
+    var tsvg = document.getElementById("tempSvg");
+    var tVals = mt.map(function (m) { return m.soh; });
+    [minT, maxT].forEach(function (T) { tVals.push(tAt(T) + tCi(T), tAt(T) - tCi(T)); });
+    var tr = yRange(tVals);
+    var gt = { W: 980, H: 330, ML: 52, MR: 24, MT: 16, MB: 46, Y0: tr.Y0, Y1: tr.Y1, tip: document.getElementById("tempTip") };
+    gt.X0 = Math.floor((minT - 1) / 5) * 5; gt.X1 = Math.ceil((maxT + 1) / 5) * 5;
+    gt.PW = gt.W - gt.ML - gt.MR; gt.PH = gt.H - gt.MT - gt.MB;
+    gt.x = function (v) { return gt.ML + (v - gt.X0) / (gt.X1 - gt.X0) * gt.PW; };
+    gt.y = function (v) { return gt.MT + (gt.Y1 - v) / (gt.Y1 - gt.Y0) * gt.PH; };
+    drawAxes(tsvg, gt, ticksBetween(gt.X0, gt.X1, 5), function (t) { return fmtNum(t, 0) + "°C"; }, "측정일 일평균 기온 (°C)");
+    drawFit(tsvg, gt, minT, maxT, tAt, tCi);
+    var tPts = mt.map(function (m) { return { m: m, px: gt.x(m.temp), py: gt.y(m.soh) }; });
+    tPts.forEach(function (p) {
+      tsvg.appendChild(svgEl("circle", { cx: p.px, cy: p.py, r: 4.5, fill: C.s1, stroke: C.surface, "stroke-width": 2 }));
+    });
+    var legendTemp = document.getElementById("legendTemp");
+    legendTemp.appendChild(legendItem("dot", C.s1, "실측 SOH (" + nT + "회)"));
+    legendTemp.appendChild(legendItem("line", C.fit, "기온 회귀 1°C당 " + fmtSigned(cTb.b, 3) + "%p (주행거리 평균 지점)"));
+    legendTemp.appendChild(legendItem("band", C.fit, "95% 신뢰구간"));
+    document.getElementById("tempBox").setAttribute("aria-label",
+      "측정일 기온 대 SOH 산점 차트와 기온 회귀선, 95% 신뢰구간. 세부 수치는 측정 이력 표 참조.");
+    var tOrder = tPts.map(function (_, i) { return i; }).sort(function (a, b) { return tPts[a].m.temp - tPts[b].m.temp; });
+    bindNearest(document.getElementById("tempBox"), tsvg, gt, tPts, tOrder, function (m) {
+      var tip = gt.tip;
+      while (tip.firstChild) tip.removeChild(tip.firstChild);
+      tip.appendChild(el("div", "t-head", m.date + " · 기온 " + fmtNum(m.temp, 1) + "°C"));
+      tipRow(tip, C.s1, fmtPct(m.soh, 2) + "%", "측정 SOH");
+      var adj = sohAtRef(m);
+      if (adj !== null) tipRow(tip, null, fmtPct(adj, 2) + "%", T_REF + "°C 환산");
+    });
+
+    // 해석 문장 (신뢰구간에 따라 자동)
+    var fd = document.getElementById("tempFinding");
+    var paras = [];
+    var dirWord = function (b) { return b > 0 ? "낮게" : "높게"; };
+    if (excludesZero(cTb)) {
+      paras.push("기온이 1°C 낮을수록 SOH 측정값이 평균 " + Math.abs(cTb.b).toFixed(3) + "%p " + dirWord(cTb.b) +
+        " 나왔다(주행거리를 함께 고려, 95% 신뢰구간 " + fmtCi(cTb, 3) + "%p/°C).");
+    } else if (excludesZero(cTs)) {
+      paras.push("기온이 낮은 날 SOH 측정값이 " + dirWord(cTs.b) + " 나오는 경향이 있다. 기온만 보면 1°C당 " + fmtSigned(cTs.b, 3) +
+        "%p(95% 신뢰구간 " + fmtCi(cTs, 3) + ")로 0과 구분된다. 주행거리를 함께 넣으면 " + fmtSigned(cTb.b, 3) +
+        "%p(95% 신뢰구간 " + fmtCi(cTb, 3) + ")로 크기는 비슷하지만 신뢰구간이 0을 포함한다.");
+    } else {
+      paras.push("측정일 기온과 SOH 사이에 뚜렷한 관계가 보이지 않는다(1°C당 " + fmtSigned(cTb.b, 3) + "%p, 95% 신뢰구간 " + fmtCi(cTb, 3) + ").");
+    }
+    if (!excludesZero(cKm)) {
+      var s2txt = "기온 영향을 빼면 관측 구간(" + fmtKm(span) + " km)의 추세는 주행 1만 km당 " + fmtSigned(cKm.b) +
+        "%p(95% 신뢰구간 " + fmtCi(cKm) + ")로 0과 구분되지 않는다.";
+      if (cKmA.b < 0 && cKmA.b < cKm.b - 0.1) s2txt += " 보정 전 추세(" + fmtSigned(cKmA.b) + "%p)가 더 가파른 것은 추운 날 측정값이 낮게 나온 영향으로 해석되며, 열화 가속의 근거로 보기 어렵다.";
+      paras.push(s2txt);
+    } else if (cKm.hi < 0) {
+      paras.push("기온 영향을 빼도 관측 구간에서 주행 1만 km당 " + fmtSigned(cKm.b) + "%p의 하락 추세가 보인다(95% 신뢰구간 " + fmtCi(cKm) +
+        "). 문헌 곡선의 현재 기울기(−" + litMin.toFixed(2) + "~−" + litMax.toFixed(2) + "%p)와 비교해 볼 필요가 있다.");
+    } else {
+      paras.push("기온 영향을 빼면 관측 구간 추세가 주행 1만 km당 " + fmtSigned(cKm.b) + "%p로 상승 방향이다(95% 신뢰구간 " + fmtCi(cKm) + "). 측정 노이즈로 보는 것이 타당하다.");
+    }
+    var lim = "";
+    if (rKT !== null && Math.abs(rKT) >= 0.5) lim += "다만 지금 데이터는 기온과 주행거리가 함께 움직여(상관계수 " + fmtNum(rKT, 2) + ") 두 효과를 완전히 분리하기 어렵다. 다른 계절의 측정이 쌓일수록 분리가 쉬워진다. ";
+    lim += "기온은 배터리 온도가 아니라 측정일의 지역 일평균 기온이다.";
+    paras.push(lim);
+    paras.forEach(function (t) { fd.appendChild(el("p", null, t)); });
+
+    // 추세 비교 표
+    var tt = document.getElementById("trendTable");
+    var th = el("thead"), thr = el("tr");
+    ["구분", "주행 1만 km당", "95% 신뢰구간"].forEach(function (h) { thr.appendChild(el("th", null, h)); });
+    th.appendChild(thr); tt.appendChild(th);
+    var tb = el("tbody");
+    [["기온 보정 전 (주행거리만)", fmtSigned(cKmA.b) + "%p", fmtCi(cKmA)],
+     ["기온 보정 후 (주행거리 + 기온)", fmtSigned(cKm.b) + "%p", fmtCi(cKm)],
+     ["참고: 문헌 곡선의 현재 기울기", "−" + litMin.toFixed(2) + " ~ −" + litMax.toFixed(2) + "%p", "z=0.5~1.0, 관측 평균 지점"]
+    ].forEach(function (r) {
+      var tr2 = el("tr");
+      tr2.appendChild(el("td", "rowhead", r[0]));
+      tr2.appendChild(el("td", null, r[1]));
+      tr2.appendChild(el("td", null, r[2]));
+      tb.appendChild(tr2);
+    });
+    tt.appendChild(tb);
+  }
 
   // ---------- 예측 표 ----------
   var projTable = document.getElementById("projTable");
@@ -527,10 +892,10 @@
 
   // ---------- 측정 이력 표 ----------
   document.getElementById("histDesc").textContent =
-    "전체 " + n + "회. SOH = 현재 용량 / 신품 용량(" + CAP + " kWh) × 100.";
+    "전체 " + n + "회. SOH = 현재 용량 / 신품 용량(" + CAP + " kWh) × 100. 기온은 측정일 일평균 기온.";
   var ht = document.getElementById("histTable");
   var hh = el("thead"); var hhr = el("tr");
-  ["측정일", "주행거리 (km)", "용량 (kWh)", "SOH (%)"].forEach(function (h) { hhr.appendChild(el("th", null, h)); });
+  ["측정일", "주행거리 (km)", "용량 (kWh)", "SOH (%)", "기온 (°C)"].forEach(function (h) { hhr.appendChild(el("th", null, h)); });
   hh.appendChild(hhr); ht.appendChild(hh);
   var hb = el("tbody");
   ms.forEach(function (m) {
@@ -539,19 +904,30 @@
     tr.appendChild(el("td", null, fmtKm(m.km)));
     tr.appendChild(el("td", null, m.kwh.toFixed(1)));
     tr.appendChild(el("td", null, fmtPct(m.soh, 2)));
+    tr.appendChild(el("td", null, m.temp !== null ? fmtNum(m.temp, 1) : "–"));
     hb.appendChild(tr);
   });
   ht.appendChild(hb);
 
   // ---------- 방법 섹션 수치 주입 ----------
   document.getElementById("mCal").textContent = "손실 " + fmtPct(meanLoss) + "%p @ " + fmtKm(Math.round(meanKm)) + " km";
-  document.getElementById("mSpan").textContent = fmtKm(last.km - first.km);
+  document.getElementById("mZ").textContent = !zFit ? "" : (zFit.identified
+    ? "관측 데이터로 추정한 z는 " + zFit.best.toFixed(2) + "(95% 범위 " + zFit.lo.toFixed(2) + "~" + zFit.hi.toFixed(2) + ")이며, 비교를 위해 문헌값 곡선도 함께 표시했다."
+    : "지수 z는 관측창(약 " + fmtKm(span) + " km)의 데이터만으로 추정하면 95% 범위가 " + zFit.lo.toFixed(2) + "~" + zFit.hi.toFixed(2) +
+      "로 넓어 식별할 수 없으므로 문헌값을 사용했다.");
+  document.getElementById("mTref").textContent = T_REF;
   document.getElementById("mSd").textContent = fmtPct(sdSoh);
   document.getElementById("mRange").textContent = fmtPct(minSoh) + "~" + fmtPct(maxSoh) + "%";
-  document.getElementById("mInsvc").textContent = D.vehicle.inServiceDate + (D.vehicle.inServiceAssumed ? " (가정)" : "");
+  document.getElementById("mInsvc").textContent = inSvcLabel;
+  document.getElementById("mMeanDate").textContent = isoDate(meanTime);
+  var proj160 = models.map(function (m) { return m.f(160000); });
+  var min160 = Math.min.apply(null, proj160), max160 = Math.max.apply(null, proj160);
+  document.getElementById("mWarranty").textContent =
+    "보증 한도(8년/160,000 km)에서 예상 SOH는 " + fmtPct(min160) + "~" + fmtPct(max160) + "%로, 보증 기준 70%" +
+    (min160 > 75 ? "와 차이가 크다." : "에 가까워질 수 있다.");
 
   document.getElementById("footMeta").textContent =
-    "마지막 측정 " + last.date + " · 누적 " + n + "회 · 이 페이지는 로드 시점에 data.js로부터 모든 값을 다시 계산합니다.";
+    "마지막 측정 " + last.date + " · 누적 " + n + "회 · 이 페이지는 로드 시점에 data.js·weather.js로부터 모든 값을 다시 계산합니다.";
 })();
 </script>
 </body>
