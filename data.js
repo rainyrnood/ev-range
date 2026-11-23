@@ -8,7 +8,8 @@ window.EV_DATA = {
   vehicle: {
     model: "Volkswagen ID.4",
     modelYear: 2022,
-    newCapacityKwh: 82.3,          // 인증서의 신품 배터리 용량 기준
+    newCapacityKwh: 82.3,          // 인증서의 신품 배터리 용량 기준(총용량 정격)
+    usableCapacityKwh: 77.0,       // 사용 가능(순) 용량, 폭스바겐 발표 기준. 보증 70% 환산에 사용
     inServiceDate: "2022-09-23",   // 실제 차량 인도일(사용자 제공, 무렵). 연환산 열화율 계산 기준.
     inServiceAssumed: false,       // true면 가정값으로 표시
     inServiceApprox: true          // 날짜가 근사값이면 true("무렵"으로 표시)
